@@ -15,7 +15,7 @@
           "path": "IPP path",
           "port": "Port"
         },
-        "description": "Enter the printer's address. For a CUPS queue, use the CUPS host and a path like /printers/<queue>.",
+        "description": "Enter the printer's address. For a CUPS queue, use the CUPS host and a path like /printers/queue-name.",
         "title": "Add printer"
       },
       "zeroconf_confirm": {
