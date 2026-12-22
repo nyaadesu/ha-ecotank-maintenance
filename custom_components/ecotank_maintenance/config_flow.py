@@ -65,6 +65,7 @@ class EcoTankConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._discovery: dict[str, Any] = {}
         self._found: dict[str, dict[str, Any]] = {}
+        self._last_error = ""
 
     async def _async_validate(
         self, host: str, port: int, path: str
@@ -73,7 +74,8 @@ class EcoTankConfigFlow(ConfigFlow, domain=DOMAIN):
         printer = IppPrinter(host=host, port=port, path=path)
         try:
             info = await self.hass.async_add_executor_job(printer.check)
-        except (CannotConnect, ValueError):
+        except (CannotConnect, ValueError) as exc:
+            self._last_error = str(exc)
             return None, "cannot_connect"
         if info.chosen_format(path) is None:
             return info, "unsupported_format"
@@ -183,12 +185,17 @@ class EcoTankConfigFlow(ConfigFlow, domain=DOMAIN):
                     step_id="user",
                     data_schema=self._picker_schema(),
                     errors={"base": error or "cannot_connect"},
+                    description_placeholders={"error": self._last_error},
                 )
 
         self._found = await self._async_browse_printers()
         if not self._found:
             return await self.async_step_manual()
-        return self.async_show_form(step_id="user", data_schema=self._picker_schema())
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self._picker_schema(),
+            description_placeholders={"error": ""},
+        )
 
     def _picker_schema(self) -> vol.Schema:
         options = [
@@ -249,7 +256,10 @@ class EcoTankConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(
-            step_id="manual", data_schema=schema, errors=errors
+            step_id="manual",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"error": self._last_error},
         )
 
     async def async_step_zeroconf(
@@ -301,6 +311,7 @@ class EcoTankConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={
                 "name": self._discovery.get(CONF_NAME, "printer"),
                 "host": self._discovery.get(CONF_HOST, ""),
+                "error": self._last_error,
             },
             errors=errors,
         )

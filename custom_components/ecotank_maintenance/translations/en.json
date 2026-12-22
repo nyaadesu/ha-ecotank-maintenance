@@ -9,14 +9,14 @@
     },
     "step": {
       "zeroconf_confirm": {
-        "description": "Set up {name} at {host} for weekly colour test pages?",
+        "description": "Set up {name} at {host} for weekly colour test pages? {error}",
         "title": "Printer found"
       },
       "user": {
         "data": {
           "printer": "Printer"
         },
-        "description": "Pick a printer found on your network, or enter its address manually.",
+        "description": "Pick a printer found on your network, or enter its address manually. {error}",
         "title": "Choose printer"
       },
       "manual": {
@@ -26,7 +26,7 @@
           "path": "IPP path",
           "port": "Port"
         },
-        "description": "Enter the printer's address. For a CUPS queue, use the CUPS host and a path like /printers/queue-name.",
+        "description": "Enter the printer's address. For a CUPS queue, use the CUPS host and a path like /printers/queue-name. {error}",
         "title": "Add printer"
       }
     }

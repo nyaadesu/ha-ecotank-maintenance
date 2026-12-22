@@ -160,16 +160,18 @@ def _build_request(
     job_attrs: list | None = None,
     document: bytes = b"",
     document_format: str | None = None,
+    version: tuple[int, int] = (2, 0),
+    requested_attributes: bool = True,
 ) -> bytes:
     parts = [
-        struct.pack(">BBHI", 2, 0, operation, 1),  # IPP 2.0, request-id 1
+        struct.pack(">BBHI", version[0], version[1], operation, 1),
         bytes([GROUP_OPERATION]),
         _encode_attr(TAG_CHARSET, "attributes-charset", "utf-8"),
         _encode_attr(TAG_LANGUAGE, "attributes-natural-language", "en"),
         _encode_attr(TAG_URI, "printer-uri", printer_uri),
         _encode_attr(TAG_NAME, "requesting-user-name", "Home Assistant"),
     ]
-    if operation == OP_GET_PRINTER_ATTRIBUTES:
+    if operation == OP_GET_PRINTER_ATTRIBUTES and requested_attributes:
         wanted = [
             "printer-make-and-model",
             "printer-state",
@@ -313,14 +315,40 @@ class IppPrinter:
             raise CannotConnect(f"Invalid IPP response: {exc}") from exc
 
     def check(self) -> PrinterInfo:
-        """Ask the printer what it is and which formats it accepts."""
-        status, attrs = self._post(
-            _build_request(OP_GET_PRINTER_ATTRIBUTES, self.uri)
-        )
-        if status > 0x00FF:
-            raise CannotConnect(
+        """Ask the printer what it is and which formats it accepts.
+
+        Some budget printers only speak IPP 1.1, or reject a
+        requested-attributes filter naming attributes they do not know,
+        so fall back through simpler request shapes before giving up.
+        """
+        attempts = [
+            ((2, 0), True),
+            ((1, 1), True),
+            ((2, 0), False),
+            ((1, 1), False),
+        ]
+        last_error: Exception | None = None
+        status, attrs = 0, {}
+        for version, requested in attempts:
+            try:
+                status, attrs = self._post(
+                    _build_request(
+                        OP_GET_PRINTER_ATTRIBUTES,
+                        self.uri,
+                        version=version,
+                        requested_attributes=requested,
+                    )
+                )
+            except CannotConnect as exc:
+                last_error = exc
+                continue
+            if status <= 0x00FF:
+                break
+            last_error = CannotConnect(
                 f"Get-Printer-Attributes failed: {describe_status(status)}"
             )
+        else:
+            raise last_error or CannotConnect("Get-Printer-Attributes failed")
         return PrinterInfo(
             model=str(attrs.get("printer-make-and-model", ["Unknown printer"])[0]),
             state=attrs.get("printer-state", ["?"])[0],
