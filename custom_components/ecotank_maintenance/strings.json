@@ -1,0 +1,73 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "This printer is already configured."
+    },
+    "error": {
+      "cannot_connect": "Could not reach the printer over IPP. Check the host, port and path, and that the printer is on.",
+      "unsupported_format": "This printer accepts neither JPEG nor PDF over IPP, so it cannot be printed to directly. Add it through a CUPS queue instead."
+    },
+    "step": {
+      "user": {
+        "data": {
+          "host": "Host (IP or hostname)",
+          "name": "Name",
+          "path": "IPP path",
+          "port": "Port"
+        },
+        "description": "Enter the printer's address. For a CUPS queue, use the CUPS host and a path like /printers/<queue>.",
+        "title": "Add printer"
+      },
+      "zeroconf_confirm": {
+        "description": "Set up {name} at {host} for weekly colour test pages?",
+        "title": "Printer found"
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "check_printer": {
+        "name": "Check printer"
+      },
+      "print_now": {
+        "name": "Print test page now"
+      }
+    },
+    "select": {
+      "page_style": {
+        "name": "Test page style"
+      }
+    },
+    "sensor": {
+      "last_printed": {
+        "name": "Last printed"
+      },
+      "last_result": {
+        "name": "Last result"
+      }
+    },
+    "switch": {
+      "enabled": {
+        "name": "Weekly test page"
+      }
+    },
+    "time": {
+      "print_time": {
+        "name": "Print time"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "enabled": "Weekly test page enabled",
+          "interval_days": "Print every (days)",
+          "page_style": "Test page style",
+          "print_time": "Time of day to check/print"
+        },
+        "title": "EcoTank Maintenance settings"
+      }
+    }
+  }
+}
