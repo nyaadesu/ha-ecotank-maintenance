@@ -277,8 +277,8 @@ class IppPrinter:
     def uri(self) -> str:
         return f"ipp://{self.host}:{self.port}{self.path}"
 
-    def _post(self, payload: bytes) -> tuple[int, dict[str, list]]:
-        if self.scheme == "https":
+    def _post(self, payload: bytes, scheme: str | None = None) -> tuple[int, dict[str, list]]:
+        if (scheme or self.scheme) == "https":
             # Printers use self-signed certificates; this is a LAN device
             # the user configured explicitly, so verification is impossible.
             context = ssl._create_unverified_context()
@@ -322,14 +322,18 @@ class IppPrinter:
         so fall back through simpler request shapes before giving up.
         """
         attempts = [
-            ((2, 0), True),
-            ((1, 1), True),
-            ((2, 0), False),
-            ((1, 1), False),
+            (scheme, version, requested)
+            for scheme in (self.scheme, "https" if self.scheme == "http" else "http")
+            for version, requested in [
+                ((2, 0), True),
+                ((1, 1), True),
+                ((2, 0), False),
+                ((1, 1), False),
+            ]
         ]
         last_error: Exception | None = None
         status, attrs = 0, {}
-        for version, requested in attempts:
+        for scheme, version, requested in attempts:
             try:
                 status, attrs = self._post(
                     _build_request(
@@ -337,12 +341,15 @@ class IppPrinter:
                         self.uri,
                         version=version,
                         requested_attributes=requested,
-                    )
+                    ),
+                    scheme=scheme,
                 )
             except CannotConnect as exc:
                 last_error = exc
                 continue
             if status <= 0x00FF:
+                # Remember the transport that worked for the print job.
+                self.scheme = scheme
                 break
             last_error = CannotConnect(
                 f"Get-Printer-Attributes failed: {describe_status(status)}"

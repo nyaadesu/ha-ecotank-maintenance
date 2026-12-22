@@ -13,6 +13,7 @@ and require image/jpeg, application/pdf or image/pwg-raster support.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 import voluptuous as vol
@@ -43,6 +44,8 @@ from .const import (
     PAGE_STYLES,
 )
 from .printer import CannotConnect, IppPrinter, PrinterInfo
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _unique_id(host: str, port: int, path: str) -> str:
@@ -76,6 +79,10 @@ class EcoTankConfigFlow(ConfigFlow, domain=DOMAIN):
             info = await self.hass.async_add_executor_job(printer.check)
         except (CannotConnect, ValueError) as exc:
             self._last_error = str(exc)
+            _LOGGER.warning(
+                "EcoTank validation failed for %s:%s%s: %s",
+                host, port, path, exc,
+            )
             return None, "cannot_connect"
         if info.chosen_format(path) is None:
             return info, "unsupported_format"
