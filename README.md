@@ -29,9 +29,13 @@ Copy `custom_components/ecotank_maintenance/` into your HA config's
 
 ## Setup
 
-- **Discovered printer:** if HA finds your printer via mDNS, just confirm
-  it. Give the printer a fixed IP (DHCP reservation) so it stays reachable.
-- **Manual:** enter a name, the printer's IP/hostname, port `631`, and IPP
+- **Printer picker:** adding the integration browses your network for IPP
+  printers for a few seconds — just pick yours from the list. HA may also
+  discover it automatically and offer it under Devices & services. Give
+  the printer a fixed IP (DHCP reservation) so it stays reachable.
+- **Manual:** if nothing is found (or for a CUPS queue), choose "Enter
+  address manually" and enter a name, the printer's IP/hostname, port
+  `631`, and IPP
   path `/ipp/print`. For a CUPS queue, use the CUPS host and path
   `/printers/<queue-name>`; the PDF page is sent and CUPS converts it.
 - Setup validates the printer over IPP and requires `image/jpeg` or

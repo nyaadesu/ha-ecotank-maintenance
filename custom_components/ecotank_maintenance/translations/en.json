@@ -8,7 +8,18 @@
       "unsupported_format": "This printer accepts neither JPEG nor PDF over IPP, so it cannot be printed to directly. Add it through a CUPS queue instead."
     },
     "step": {
+      "zeroconf_confirm": {
+        "description": "Set up {name} at {host} for weekly colour test pages?",
+        "title": "Printer found"
+      },
       "user": {
+        "data": {
+          "printer": "Printer"
+        },
+        "description": "Pick a printer found on your network, or enter its address manually.",
+        "title": "Choose printer"
+      },
+      "manual": {
         "data": {
           "host": "Host (IP or hostname)",
           "name": "Name",
@@ -17,10 +28,6 @@
         },
         "description": "Enter the printer's address. For a CUPS queue, use the CUPS host and a path like /printers/queue-name.",
         "title": "Add printer"
-      },
-      "zeroconf_confirm": {
-        "description": "Set up {name} at {host} for weekly colour test pages?",
-        "title": "Printer found"
       }
     }
   },
