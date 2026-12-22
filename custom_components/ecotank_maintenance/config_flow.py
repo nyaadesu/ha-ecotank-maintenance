@@ -7,7 +7,7 @@ Entry points:
 - Manual setup by host/port/path (also how CUPS queues are added).
 
 Both validate by asking the printer for its IPP attributes in an executor
-and require image/jpeg or application/pdf support.
+and require image/jpeg, application/pdf or image/pwg-raster support.
 """
 
 from __future__ import annotations
@@ -135,8 +135,11 @@ class EcoTankConfigFlow(ConfigFlow, domain=DOMAIN):
             model = props.get("ty") or (props.get("product") or "").strip("()")
             label = f"{display} ({host})"
             pdl = (props.get("pdl") or "").lower()
-            if pdl and "image/jpeg" not in pdl and "application/pdf" not in pdl:
-                label += " - may not accept JPEG/PDF"
+            if pdl and not any(
+                fmt in pdl
+                for fmt in ("image/jpeg", "application/pdf", "image/pwg-raster")
+            ):
+                label += " - may not accept JPEG/PDF/PWG"
             found[label] = {
                 CONF_NAME: display,
                 CONF_HOST: host,

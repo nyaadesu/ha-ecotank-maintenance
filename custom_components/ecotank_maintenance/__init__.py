@@ -192,9 +192,14 @@ class EcoTankManager:
 
     def _generate_and_print(self, style: str) -> PrintResult:
         """Sync helper for the executor: render the page, then print it."""
-        return self.printer.print_page(
-            pages.get_jpeg_bytes(style), pages.get_pdf_bytes(style)
-        )
+        def document_for_format(fmt: str, dpi: int) -> bytes:
+            if fmt == "image/jpeg":
+                return pages.get_jpeg_bytes(style)
+            if fmt == "image/pwg-raster":
+                return pages.get_pwg_bytes(style, dpi)
+            return pages.get_pdf_bytes(style)
+
+        return self.printer.print_page(document_for_format)
 
     async def async_check_printer(self) -> None:
         """Query the printer and notify with the result (no print)."""

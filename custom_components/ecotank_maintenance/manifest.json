@@ -14,7 +14,7 @@
   "issue_tracker": "https://github.com/nyaadesu/ha-ecotank-maintenance/issues",
   "name": "EcoTank Maintenance",
   "requirements": [],
-  "version": "0.2.0",
+  "version": "0.3.0",
   "zeroconf": [
     {
       "properties": {
@@ -25,6 +25,12 @@
     {
       "properties": {
         "pdl": "*application/pdf*"
+      },
+      "type": "_ipp._tcp.local."
+    },
+    {
+      "properties": {
+        "pdl": "*image/pwg-raster*"
       },
       "type": "_ipp._tcp.local."
     }

@@ -2,7 +2,7 @@
 
 Prints a colour test page on your inkjet printer once a week, so the ink
 feeders and nozzles don't dry out from lack of use. Built for Epson EcoTank
-printers, but works with any network printer that accepts JPEG or PDF over
+printers, but works with any network printer that accepts JPEG, PDF or PWG Raster over
 IPP (AirPrint/IPP Everywhere), including CUPS queues.
 
 No add-ons, no CUPS server, no cloud: Home Assistant talks IPP directly to
@@ -38,9 +38,10 @@ Copy `custom_components/ecotank_maintenance/` into your HA config's
   `631`, and IPP
   path `/ipp/print`. For a CUPS queue, use the CUPS host and path
   `/printers/<queue-name>`; the PDF page is sent and CUPS converts it.
-- Setup validates the printer over IPP and requires `image/jpeg` or
-  `application/pdf` support. Printers that only accept URF/PWG raster need
-  a CUPS queue in between.
+- Setup validates the printer over IPP and requires `image/jpeg`,
+  `application/pdf` or `image/pwg-raster` support. Budget EcoTanks
+  without AirPrint (e.g. ET-1810) accept only PWG Raster directly; the
+  integration generates it, so no CUPS queue is needed for them either.
 
 Leave the printer in standby with plain A4 loaded. Don't switch it off at
 the wall — parking the head properly is part of keeping nozzles sealed.
@@ -95,8 +96,8 @@ waste pad — don't chain them.
 ## Troubleshooting
 
 - **Printer not discovered:** it must be on the same network/VLAN as HA
-  (mDNS doesn't cross VLANs without a reflector), and advertise JPEG or
-  PDF in its IPP `pdl`. Manual setup always works.
+  (mDNS doesn't cross VLANs without a reflector), and advertise JPEG, PDF or
+  PWG Raster in its IPP `pdl`. Manual setup always works.
 - **Cannot connect:** check the IP/port/path, that the printer is awake,
   and that no IP filter on the printer blocks Home Assistant.
 - **Unsupported format:** the printer only accepts URF/PWG raster. Put a

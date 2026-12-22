@@ -5,7 +5,7 @@
     },
     "error": {
       "cannot_connect": "Could not reach the printer over IPP. Check the host, port and path, and that the printer is on.",
-      "unsupported_format": "This printer accepts neither JPEG nor PDF over IPP, so it cannot be printed to directly. Add it through a CUPS queue instead."
+      "unsupported_format": "This printer accepts none of JPEG, PDF or PWG Raster over IPP, so it cannot be printed to directly. Add it through a CUPS queue instead."
     },
     "step": {
       "zeroconf_confirm": {

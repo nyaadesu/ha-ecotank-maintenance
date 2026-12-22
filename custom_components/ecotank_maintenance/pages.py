@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import colorsys
 import io
+import struct
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -71,7 +72,7 @@ class _Canvas:
     def header(self, style: str, note: str, x0: int, x1: int, y: int = 150) -> int:
         self.d.text((x0, y), "EcoTank colour test", font=self.title_font, fill=(0, 0, 0))
         y += 128
-        self.d.text((x0, y), f"Style: {style} — {note}", font=self.sub_font, fill=(70, 70, 70))
+        self.d.text((x0, y), f"Style: {style} - {note}", font=self.sub_font, fill=(70, 70, 70))
         return y + 110
 
     def band(self, x0, x1, y, name, rgb, h, solid_frac=0.62, label_size=None):
@@ -160,7 +161,7 @@ def _render_full_purge() -> Image.Image:
     c.d.text((x0 + 44, y + 34), "EcoTank weekly colour test", font=_font(96, bold=True), fill=(255, 255, 255))
     c.d.text(
         (x0 + 46, y + 152),
-        "Every band solid and even — gaps mean a nozzle check is due.",
+        "Every band solid and even - gaps mean a nozzle check is due.",
         font=_font(48),
         fill=(0, 255, 255),
     )
@@ -204,7 +205,7 @@ def _render_full_purge() -> Image.Image:
 def _render_nozzle_lines() -> Image.Image:
     c = _Canvas()
     x0, x1 = 180, PAGE_W - 180
-    y = c.header("Nozzle lines", "diagnostic — broken lines show missing nozzles", x0, x1)
+    y = c.header("Nozzle lines", "diagnostic - broken lines show missing nozzles", x0, x1)
     for name, rgb in CMYK:
         c.d.rectangle([x0, y, x0 + 420, y + 120], fill=rgb)
         lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
@@ -256,3 +257,96 @@ def get_pdf_bytes(style: str) -> bytes:
         render_page(style).save(buffer, format="PDF", resolution=300.0)
         _cache[key] = buffer.getvalue()
     return _cache[key]
+
+
+def _packbits_row(row: bytes, pixel_size: int = 3) -> bytes:
+    """PackBits-encode one raster row in pixel units (CUPS/PWG style).
+
+    Control byte 0..127: repeat the next pixel (control + 1) times.
+    Control byte 129..255: copy the next (257 - control) pixels literally.
+    """
+    pixels = [row[i:i + pixel_size] for i in range(0, len(row), pixel_size)]
+    out = bytearray()
+    i, n = 0, len(pixels)
+    while i < n:
+        run = 1
+        while i + run < n and pixels[i + run] == pixels[i] and run < 128:
+            run += 1
+        if run >= 2:
+            out.append(run - 1)
+            out += pixels[i]
+            i += run
+            continue
+        start = i
+        i += 1
+        while i < n and i - start < 128:
+            if i + 1 < n and pixels[i] == pixels[i + 1]:
+                break
+            i += 1
+        literal = pixels[start:i]
+        if len(literal) == 1:
+            out.append(0)  # repeat-count encoding of a single pixel
+            out += literal[0]
+        else:
+            out.append(257 - len(literal))
+            for pixel in literal:
+                out += pixel
+    return bytes(out)
+
+
+def get_pwg_bytes(style: str, dpi: int = 300) -> bytes:
+    """PWG Raster bytes for a style (cached), for direct-to-printer IPP.
+
+    Some EcoTanks (e.g. ET-1810, no AirPrint) accept only PWG Raster and
+    Epson ESC/P-R over IPP - no JPEG, no PDF. PWG Raster is a sync word,
+    a 1796-byte big-endian page header, then PackBits-compressed sRGB rows
+    grouped by a repeat-count byte.
+    """
+    key = (style, f"pwg{dpi}")
+    if key in _cache:
+        return _cache[key]
+    image = render_page(style).convert("RGB")
+    if dpi != 300:
+        image = image.resize(
+            (round(image.width * dpi / 300), round(image.height * dpi / 300)),
+            Image.LANCZOS,
+        )
+    width, height = image.size
+    header = bytearray(1796)
+    header[0:9] = b"PwgRaster"  # MediaClass identifies PWG Raster
+
+    def put(offset: int, value: int) -> None:
+        struct.pack_into(">I", header, offset, value)
+
+    put(276, dpi)  # HWResolution horizontal
+    put(280, dpi)  # HWResolution vertical
+    put(372, width)  # cupsWidth
+    put(376, height)  # cupsHeight
+    put(384, 8)  # cupsBitsPerColor
+    put(388, 24)  # cupsBitsPerPixel
+    put(392, width * 3)  # cupsBytesPerLine
+    put(396, 0)  # cupsColorOrder: chunky
+    put(400, 19)  # cupsColorSpace: sRGB
+    put(420, 3)  # cupsNumColors
+    struct.pack_into(">f", header, 428, 595.28)  # cupsPageSize width (pt, A4)
+    struct.pack_into(">f", header, 432, 841.89)  # cupsPageSize height (pt)
+    put(452, 1)  # TotalPageCount
+    put(484, 4)  # PrintQuality: normal
+    page_size_name = b"iso_a4_210x297mm"
+    header[1732:1732 + len(page_size_name)] = page_size_name
+
+    raw = image.tobytes()
+    stride = width * 3
+    rows = [raw[y * stride:(y + 1) * stride] for y in range(height)]
+    body = bytearray()
+    y = 0
+    while y < height:
+        repeat = 1
+        while y + repeat < height and rows[y + repeat] == rows[y] and repeat < 256:
+            repeat += 1
+        body.append(repeat - 1)
+        body += _packbits_row(rows[y])
+        y += repeat
+    data = b"RaS2" + bytes(header) + bytes(body)
+    _cache[key] = data
+    return data

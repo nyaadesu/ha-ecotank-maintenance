@@ -5,8 +5,10 @@ that the integration runs in the executor, and it can be unit-tested
 against a mock printer without HA installed.
 
 Most Epson EcoTank models accept ``image/jpeg`` over IPP/AirPrint, so the
-JPEG page is sent directly. CUPS queues accept ``application/pdf`` and
-convert it, so for a ``/printers/<queue>`` path the PDF is preferred.
+JPEG page is sent directly. Budget models without AirPrint (e.g. ET-1810)
+accept only ``image/pwg-raster`` (and Epson ESC/P-R), so PWG Raster is
+generated for them. CUPS queues accept ``application/pdf`` and convert it,
+so for a ``/printers/<queue>`` path the PDF is preferred.
 """
 
 from __future__ import annotations
@@ -75,7 +77,7 @@ class CannotConnect(PrinterError):
 
 
 class UnsupportedFormat(PrinterError):
-    """The printer accepts neither image/jpeg nor application/pdf."""
+    """The printer accepts none of JPEG, PDF or PWG Raster."""
 
 
 @dataclass
@@ -87,17 +89,29 @@ class PrinterInfo:
     state_reasons: list[str] = field(default_factory=list)
     accepting_jobs: bool | str = "?"
     formats: list[str] = field(default_factory=list)
+    resolutions: list[int] = field(default_factory=list)
+
+    def pwg_dpi(self) -> int:
+        """Raster resolution to send: printer-supported, capped at 360."""
+        supported = [r for r in self.resolutions if 72 <= r <= 360]
+        if 300 in supported:
+            return 300
+        return max(supported) if supported else 300
 
     def chosen_format(self, path: str) -> str | None:
         """Document format we would send to this printer, or None.
 
-        JPEG first for a bare EcoTank (its native IPP format); PDF first
-        for a CUPS queue, where conversion is the good path.
+        JPEG first for a bare EcoTank (its native IPP format), then PWG
+        Raster for models without AirPrint; PDF first for a CUPS queue,
+        where conversion is the good path.
         """
-        candidates = [f for f in ("image/jpeg", "application/pdf") if f in self.formats]
+        order = ("image/jpeg", "image/pwg-raster", "application/pdf")
         if path.startswith("/printers/"):
-            candidates.reverse()
-        return candidates[0] if candidates else None
+            order = ("application/pdf", "image/jpeg", "image/pwg-raster")
+        for fmt in order:
+            if fmt in self.formats:
+                return fmt
+        return None
 
     def describe(self) -> str:
         reasons = ", ".join(self.state_reasons) or "none"
@@ -162,6 +176,7 @@ def _build_request(
             "printer-state-reasons",
             "printer-is-accepting-jobs",
             "document-format-supported",
+            "printer-resolution-supported",
         ]
         for i, name in enumerate(wanted):
             # Additional values of a 1setOf attribute carry an empty name.
@@ -220,6 +235,9 @@ def _parse_response(data: bytes) -> tuple[int, dict[str, list]]:
             value = struct.unpack(">i", raw)[0]
         elif tag == TAG_BOOLEAN and len(raw) == 1:
             value = bool(raw[0])
+        elif tag == 0x32 and len(raw) == 9:  # resolution
+            x_res, _y_res = struct.unpack(">ii", raw[:8])
+            value = x_res if raw[8] == 3 else round(x_res * 2.54)  # dpi or dpcm
         elif tag == 0x31:  # dateTime, keep a placeholder
             value = "<datetime>"
         else:
@@ -311,19 +329,29 @@ class IppPrinter:
             formats=[
                 str(f).lower() for f in attrs.get("document-format-supported", [])
             ],
+            resolutions=[
+                int(r)
+                for r in attrs.get("printer-resolution-supported", [])
+                if isinstance(r, int)
+            ],
         )
 
-    def print_page(self, jpeg_bytes: bytes, pdf_bytes: bytes) -> PrintResult:
-        """Print the test page, choosing JPEG or PDF by printer support."""
+    def print_page(self, document_for_format) -> PrintResult:
+        """Print the test page in a format the printer accepts.
+
+        ``document_for_format(fmt, dpi)`` returns the page bytes for the
+        chosen format, so only the needed rendering is generated.
+        """
         info = self.check()
         doc_format = info.chosen_format(self.path)
         if doc_format is None:
             raise UnsupportedFormat(
-                "Printer accepts neither image/jpeg nor application/pdf "
+                "Printer accepts none of image/jpeg, application/pdf or "
+                "image/pwg-raster "
                 f"(formats: {', '.join(info.formats) or 'not reported'}). "
                 "Point this integration at a CUPS queue instead."
             )
-        document = jpeg_bytes if doc_format == "image/jpeg" else pdf_bytes
+        document = document_for_format(doc_format, info.pwg_dpi())
 
         job_attrs = [
             (TAG_KEYWORD, "media", "iso_a4_210x297mm"),
